@@ -5,5 +5,5 @@ let package = Package(
     name: "LiquidCrosshair",
     platforms: [.macOS(.v13)],
     products: [.executable(name: "LiquidCrosshair", targets: ["LiquidCrosshair"])],
-    targets: [.executableTarget(name: "LiquidCrosshair")]
+    targets: [.executableTarget(name: "LiquidCrosshair", resources: [.copy("Resources/AppIcon.icns")])]
 )
