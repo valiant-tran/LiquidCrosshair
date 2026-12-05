@@ -1,54 +1,21 @@
 # LiquidCrosshair
 
-LiquidCrosshair is a native macOS screen overlay crosshair with a translucent settings panel. It uses SwiftUI and AppKit and has no external dependencies. macOS 13 or later is required.
+A lightweight macOS screen overlay crosshair with a translucent settings panel. Built with SwiftUI and AppKit and no external dependencies.
 
-## Clone, build, and run
-
-Install Xcode or the Xcode Command Line Tools, then run these commands in Terminal:
+## Build
 
 ```sh
-git clone https://github.com/valiant-tran/LiquidCrosshair.git
-cd LiquidCrosshair
 swift build -c release
+```
+
+## Run
+
+```sh
 .build/release/LiquidCrosshair
 ```
 
-The last command launches the app. Keep the Terminal window open while it runs; press **Control-C** in Terminal or click **Quit** in the settings window to exit.
+The settings panel lets you choose a reticle style, color, size, thickness, center gap, opacity, and outline. The overlay is click-through and appears on all Spaces, including fullscreen spaces.
 
-## Create a standalone .app bundle
+## App bundle
 
-From the repository directory, run:
-
-```sh
-swift build -c release
-APP="LiquidCrosshair.app"
-mkdir -p "$APP/Contents/MacOS"
-cp .build/release/LiquidCrosshair "$APP/Contents/MacOS/LiquidCrosshair"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key>
-    <string>LiquidCrosshair</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.valianttran.LiquidCrosshair</string>
-    <key>CFBundleName</key>
-    <string>LiquidCrosshair</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>13.0</string>
-    <key>NSHighResolutionCapable</key>
-    <true/>
-</dict>
-</plist>
-PLIST
-open "$APP"
-```
-
-This creates `LiquidCrosshair.app` in the repository directory. You can move it to your Applications folder in Finder. The bundle is unsigned; if macOS blocks it when opened, Control-click the app in Finder and choose **Open**.
-
-## Controls
-
-Choose a reticle style, color, size, thickness, center gap, opacity, and outline from the settings panel. The overlay is click-through and appears across Spaces, including fullscreen Spaces.
+A release app bundle can be assembled by copying `.build/release/LiquidCrosshair` to `LiquidCrosshair.app/Contents/MacOS/LiquidCrosshair` and adding an `Info.plist` with a minimum system version of macOS 13.
