@@ -1,10 +1,10 @@
 # LiquidCrosshair
 
-LiquidCrosshair is a native macOS screen overlay crosshair with a translucent settings panel. It uses SwiftUI and AppKit and has no external dependencies. macOS 13 or later is required.
+LiquidCrosshair is a native macOS screen overlay crosshair with a translucent settings panel. It uses SwiftUI and AppKit and has no external dependencies. It requires macOS 13 or later and Xcode or the Xcode Command Line Tools.
 
-## Clone, build, and run
+## Run from Terminal
 
-Install Xcode or the Xcode Command Line Tools, then run these commands in Terminal:
+If you have not cloned the project yet, open Terminal and run:
 
 ```sh
 git clone https://github.com/valiant-tran/LiquidCrosshair.git
@@ -12,21 +12,43 @@ cd LiquidCrosshair
 swift run -c release
 ```
 
-The settings panel opens with the click-through crosshair overlay. Quit from the settings panel or press **Command-Q**.
+If the project is already on your Mac, skip the `git clone` command and use `cd` with the path to your existing `LiquidCrosshair` folder, then run `swift run -c release`.
 
-## Create a standalone app
+The settings window and crosshair overlay will open. Quit from the settings window or press **Command-Q**.
 
-From the repository directory, run:
+## Make and install the app
+
+These steps create a standalone `LiquidCrosshair.app` and show you exactly where to find it.
+
+1. In Terminal, go to the project folder. For a fresh clone, run the three commands in the first section. If you already cloned it, run `cd /path/to/LiquidCrosshair`, replacing the path with your project folder's location.
+2. Build the app bundle:
+
+   ```sh
+   ./build-app.sh
+   ```
+
+   Wait for the script to finish. It prints a line beginning with `Created signed app bundle:` followed by the app's full path. The app is created inside SwiftPM's release build folder.
+
+3. Open that app in Finder:
+
+   ```sh
+   open -R "$(swift build -c release --show-bin-path)/LiquidCrosshair.app"
+   ```
+
+   Finder will show a file named **LiquidCrosshair.app**. That is the app to install. Drag this file onto **Applications** in Finder's sidebar.
+
+4. Open **Applications** in Finder and double-click **LiquidCrosshair** to launch it.
+
+To launch the app without moving it into Applications, run this instead:
 
 ```sh
-./build-app.sh
 open "$(swift build -c release --show-bin-path)/LiquidCrosshair.app"
 ```
 
-The script builds the release executable, finds and copies SwiftPM's resource bundle into `Contents/Resources`, adds the app icon and an `Info.plist`, then applies and verifies an ad-hoc code signature. It supports SwiftPM resource bundle directory names ending in `.bundle` or `.resources`. The resulting app is created inside the release build directory and can be moved to Applications in Finder.
+The build script copies the executable, icon, and SwiftPM resource bundle, writes the app's `Info.plist`, and applies and verifies an ad-hoc code signature. The app is not Developer ID signed or notarized. If macOS asks you to confirm the first launch, Control-click the app, choose **Open**, then confirm.
 
-The signature is ad-hoc rather than Developer ID notarized, so macOS may still show its first-open confirmation. If so, Control-click the app in Finder and choose **Open**.
+If `./build-app.sh` reports an error, the app bundle may not have been created. Read the script output and fix that error before looking for `LiquidCrosshair.app`.
 
 ## Controls
 
-Choose a reticle style, color, size, thickness, center gap, opacity, and outline from the settings panel. The overlay is click-through and appears across Spaces, including fullscreen Spaces.
+Choose a reticle style, color, size, thickness, center gap, opacity, and outline from the settings window. The overlay is click-through and appears across Spaces, including fullscreen Spaces.
