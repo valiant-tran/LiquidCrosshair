@@ -1,0 +1,182 @@
+import AppKit
+import SwiftUI
+
+@main
+struct LiquidCrosshairApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    var body: some Scene { Settings { EmptyView() } }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var overlayWindow: NSWindow?
+    private var settingsWindow: NSWindow?
+    private let settings = CrosshairSettings()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        createOverlay()
+        createSettings()
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func createOverlay() {
+        guard let screen = NSScreen.main else { return }
+        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = .screenSaver
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.contentView = NSHostingView(rootView: OverlayView(settings: settings))
+        window.orderFrontRegardless()
+        overlayWindow = window
+    }
+
+    private func createSettings() {
+        let view = SettingsView(settings: settings)
+        let hosting = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 560), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = "LiquidCrosshair"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.backgroundColor = .clear
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.center()
+        settingsWindow = window
+    }
+}
+
+enum ReticleStyle: String, CaseIterable, Identifiable {
+    case cross = "Cross", dot = "Dot", circle = "Circle", crossDot = "Cross + Dot", chevron = "Chevron"
+    var id: String { rawValue }
+}
+
+final class CrosshairSettings: ObservableObject {
+    @Published var isVisible = true
+    @Published var style: ReticleStyle = .cross
+    @Published var color = Color.green
+    @Published var size = 24.0
+    @Published var thickness = 3.0
+    @Published var gap = 5.0
+    @Published var opacity = 1.0
+    @Published var outline = true
+}
+
+struct OverlayView: View {
+    @ObservedObject var settings: CrosshairSettings
+    var body: some View {
+        GeometryReader { proxy in
+            Canvas { context, _ in
+                guard settings.isVisible else { return }
+                let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                let color = settings.color.opacity(settings.opacity)
+                var path = Path()
+                let half = settings.size / 2
+                let gap = settings.gap
+                let line = settings.thickness
+                func segment(_ a: CGPoint, _ b: CGPoint) {
+                    var p = Path(); p.move(to: a); p.addLine(to: b)
+                    if settings.outline { context.stroke(p, with: .color(.black.opacity(0.75)), style: StrokeStyle(lineWidth: line + 2, lineCap: .round)) }
+                    context.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                }
+                func circle(_ rect: CGRect, filled: Bool) {
+                    let p = Path(ellipseIn: rect)
+                    if settings.outline { context.stroke(p, with: .color(.black.opacity(0.75)), lineWidth: line + 2) }
+                    if filled { context.fill(p, with: .color(color)) }
+                    else { context.stroke(p, with: .color(color), lineWidth: line) }
+                }
+                switch settings.style {
+                case .cross, .crossDot:
+                    segment(CGPoint(x: center.x - half, y: center.y), CGPoint(x: center.x - gap, y: center.y))
+                    segment(CGPoint(x: center.x + gap, y: center.y), CGPoint(x: center.x + half, y: center.y))
+                    segment(CGPoint(x: center.x, y: center.y - half), CGPoint(x: center.x, y: center.y - gap))
+                    segment(CGPoint(x: center.x, y: center.y + gap), CGPoint(x: center.x, y: center.y + half))
+                    if settings.style == .crossDot { circle(CGRect(x: center.x - line / 2, y: center.y - line / 2, width: line, height: line), filled: true) }
+                case .dot:
+                    circle(CGRect(x: center.x - line, y: center.y - line, width: line * 2, height: line * 2), filled: true)
+                case .circle:
+                    circle(CGRect(x: center.x - half, y: center.y - half, width: settings.size, height: settings.size), filled: false)
+                case .chevron:
+                    segment(CGPoint(x: center.x - half, y: center.y - half / 2), center)
+                    segment(center, CGPoint(x: center.x + half, y: center.y - half / 2))
+                }
+                _ = path
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct VisualEffectView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 16
+        view.layer?.masksToBounds = true
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+struct SettingsView: View {
+    @ObservedObject var settings: CrosshairSettings
+    var body: some View {
+        ZStack {
+            VisualEffectView()
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("LiquidCrosshair").font(.title2.weight(.semibold))
+                        Text("On-screen reticle controls").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $settings.isVisible).labelsHidden().toggleStyle(.switch)
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Style", systemImage: "scope").font(.headline)
+                    Picker("Style", selection: $settings.style) {
+                        ForEach(ReticleStyle.allCases) { style in Text(style.rawValue).tag(style) }
+                    }.pickerStyle(.segmented).labelsHidden()
+                }
+                ColorPicker("Reticle color", selection: $settings.color, supportsOpacity: false)
+                slider("Size", value: $settings.size, range: 2...60, suffix: "pt")
+                slider("Thickness", value: $settings.thickness, range: 1...12, suffix: "pt")
+                if settings.style == .cross || settings.style == .crossDot {
+                    slider("Center gap", value: $settings.gap, range: 0...30, suffix: "pt")
+                }
+                slider("Opacity", value: $settings.opacity, range: 0.1...1, suffix: "%", scale: 100)
+                Toggle("Dark outline", isOn: $settings.outline)
+                Spacer(minLength: 0)
+                HStack {
+                    Text("Click-through overlay").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quit") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
+                }
+            }
+            .padding(.top, 30)
+            .padding(22)
+        }
+        .frame(width: 360, height: 560)
+    }
+    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, suffix: String, scale: Double = 1) -> some View {
+        VStack(spacing: 5) {
+            HStack {
+                Text(title).font(.subheadline)
+                Spacer()
+                Text(suffix == "%" ? "\(Int(value.wrappedValue * scale))%" : String(format: "%.0f %@", value.wrappedValue, suffix))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: range)
+        }
+    }
+}
