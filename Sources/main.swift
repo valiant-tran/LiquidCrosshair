@@ -2,9 +2,13 @@ import AppKit
 import SwiftUI
 
 @main
-struct LiquidCrosshairApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    var body: some Scene { Settings { EmptyView() } }
+enum LiquidCrosshairApp {
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = AppDelegate()
+        application.delegate = delegate
+        application.run()
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -39,11 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hosting = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 560), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "LiquidCrosshair"
-        window.titleVisibility = .visible
-        window.titlebarAppearsTransparent = false
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
+        window.isMovableByWindowBackground = true
         window.contentView = hosting
         // Keep the standard traffic-light and zoom controls visible when using
         // a full-size content view with a transparent SwiftUI background.
