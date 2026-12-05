@@ -5,6 +5,7 @@ import SwiftUI
 enum LiquidCrosshairApp {
     static func main() {
         let application = NSApplication.shared
+        application.setActivationPolicy(.regular)
         let delegate = AppDelegate()
         application.delegate = delegate
         withExtendedLifetime(delegate) {
@@ -20,8 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        if let iconURL = Bundle.module.url(forResource: "AppIcon", withExtension: "icns"),
-           let appIcon = NSImage(contentsOf: iconURL) {
+        if let appIcon = loadAppIcon() {
             NSApp.applicationIconImage = appIcon
         }
         createOverlay()
@@ -54,7 +54,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.isMovableByWindowBackground = true
         window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
-        window.isMovableByWindowBackground = true
         window.contentView = hosting
         // Keep the standard traffic-light and zoom controls visible when using
         // a full-size content view with a transparent SwiftUI background.
@@ -63,6 +62,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         window.center()
         settingsWindow = window
+    }
+
+    private func loadAppIcon() -> NSImage? {
+        let fileManager = FileManager.default
+        let bundleName = "LiquidCrosshair_LiquidCrosshair"
+        let roots = [Bundle.main.resourceURL, Bundle.main.bundleURL].compactMap { $0 }
+        var iconURLs: [URL] = []
+        var hasSwiftPMResourceBundle = false
+
+        for root in roots {
+            iconURLs.append(root.appendingPathComponent("AppIcon.icns"))
+            iconURLs.append(root.appendingPathComponent("Contents/Resources/AppIcon.icns"))
+
+            for suffix in ["bundle", "resources"] {
+                let resourceBundle = root.appendingPathComponent("\(bundleName).\(suffix)")
+                guard fileManager.fileExists(atPath: resourceBundle.path) else { continue }
+                hasSwiftPMResourceBundle = true
+                iconURLs.append(resourceBundle.appendingPathComponent("Contents/Resources/AppIcon.icns"))
+                iconURLs.append(resourceBundle.appendingPathComponent("AppIcon.icns"))
+            }
+        }
+
+        for iconURL in iconURLs where fileManager.fileExists(atPath: iconURL.path) {
+            if let image = NSImage(contentsOf: iconURL) { return image }
+        }
+
+        // SwiftPM generates Bundle.module for the toolchain's resource bundle
+        // format. Check that bundle is present first to avoid its fatalError
+        // path when an executable is launched outside a SwiftPM build folder.
+        if hasSwiftPMResourceBundle,
+           let iconURL = Bundle.module.url(forResource: "AppIcon", withExtension: "icns") {
+            return NSImage(contentsOf: iconURL)
+        }
+        return nil
     }
 }
 
