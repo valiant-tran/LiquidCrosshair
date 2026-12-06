@@ -152,20 +152,74 @@ private final class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-enum ReticleStyle: String, CaseIterable, Identifiable {
+enum ReticleStyle: String, CaseIterable, Identifiable, Codable {
     case cross = "Cross", dot = "Dot", circle = "Circle", crossDot = "Cross + Dot", chevron = "Chevron"
     var id: String { rawValue }
 }
 
+private struct SavedCrosshairSettings: Codable {
+    var isVisible: Bool
+    var style: ReticleStyle
+    var red: Double
+    var green: Double
+    var blue: Double
+    var alpha: Double
+    var size: Double
+    var thickness: Double
+    var gap: Double
+    var opacity: Double
+    var outline: Bool
+}
+
 final class CrosshairSettings: ObservableObject {
-    @Published var isVisible = true
-    @Published var style: ReticleStyle = .cross
-    @Published var color = Color.green
-    @Published var size = 24.0
-    @Published var thickness = 3.0
-    @Published var gap = 5.0
-    @Published var opacity = 1.0
-    @Published var outline = true
+    private static let preferenceKey = "crosshairSettings"
+    private static let preferences = UserDefaults(suiteName: "com.valianttran.LiquidCrosshair") ?? .standard
+
+    @Published var isVisible: Bool { didSet { save() } }
+    @Published var style: ReticleStyle { didSet { save() } }
+    @Published var color: Color { didSet { save() } }
+    @Published var size: Double { didSet { save() } }
+    @Published var thickness: Double { didSet { save() } }
+    @Published var gap: Double { didSet { save() } }
+    @Published var opacity: Double { didSet { save() } }
+    @Published var outline: Bool { didSet { save() } }
+
+    init() {
+        let saved = Self.preferences.data(forKey: Self.preferenceKey)
+            .flatMap { try? JSONDecoder().decode(SavedCrosshairSettings.self, from: $0) }
+
+        isVisible = saved?.isVisible ?? true
+        style = saved?.style ?? .cross
+        if let saved {
+            color = Color(.sRGB, red: saved.red, green: saved.green, blue: saved.blue, opacity: saved.alpha)
+        } else {
+            color = .green
+        }
+        size = saved?.size ?? 24
+        thickness = saved?.thickness ?? 3
+        gap = saved?.gap ?? 5
+        opacity = saved?.opacity ?? 1
+        outline = saved?.outline ?? true
+    }
+
+    private func save() {
+        let resolvedColor = (NSColor(color).usingColorSpace(.deviceRGB) ?? .green)
+        let saved = SavedCrosshairSettings(
+            isVisible: isVisible,
+            style: style,
+            red: Double(resolvedColor.redComponent),
+            green: Double(resolvedColor.greenComponent),
+            blue: Double(resolvedColor.blueComponent),
+            alpha: Double(resolvedColor.alphaComponent),
+            size: size,
+            thickness: thickness,
+            gap: gap,
+            opacity: opacity,
+            outline: outline
+        )
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        Self.preferences.set(data, forKey: Self.preferenceKey)
+    }
 }
 
 struct OverlayView: View {
