@@ -35,9 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func createOverlays() {
         let screens = NSScreen.screens.isEmpty ? [NSScreen.main].compactMap { $0 } : NSScreen.screens
         overlayWindows = screens.map { screen in
-            let window = NSWindow(
+            let window = OverlayPanel(
                 contentRect: screen.frame,
-                styleMask: .borderless,
+                styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false,
                 screen: screen
@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.hasShadow = false
             window.ignoresMouseEvents = true
             window.hidesOnDeactivate = false
+            window.isFloatingPanel = true
+            window.becomesKeyOnlyIfNeeded = true
             window.level = .screenSaver
             window.collectionBehavior = overlayCollectionBehavior
             window.contentView = NSHostingView(rootView: OverlayView(settings: settings))
@@ -145,6 +147,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+private final class OverlayPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 enum ReticleStyle: String, CaseIterable, Identifiable {
     case cross = "Cross", dot = "Dot", circle = "Circle", crossDot = "Cross + Dot", chevron = "Chevron"
     var id: String { rawValue }
@@ -169,7 +176,6 @@ struct OverlayView: View {
                 guard settings.isVisible else { return }
                 let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
                 let color = settings.color.opacity(settings.opacity)
-                var path = Path()
                 let half = settings.size / 2
                 let gap = settings.gap
                 let line = settings.thickness
@@ -199,7 +205,6 @@ struct OverlayView: View {
                     segment(CGPoint(x: center.x - half, y: center.y - half / 2), center)
                     segment(center, CGPoint(x: center.x + half, y: center.y - half / 2))
                 }
-                _ = path
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
