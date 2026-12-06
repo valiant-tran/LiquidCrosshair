@@ -51,4 +51,4 @@ If `./build-app.sh` reports an error, the app bundle may not have been created. 
 
 ## Controls
 
-Choose a reticle style, color, size, thickness, center gap, opacity, and outline from the settings window. The overlay is click-through and appears across Spaces, including fullscreen Spaces.
+Choose a reticle style, color, size, thickness, center gap, opacity, and outline from the settings window. Your configuration is saved automatically and restored when you next open the app. The overlay is click-through and appears across Spaces, including fullscreen Spaces.
