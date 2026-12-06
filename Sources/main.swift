@@ -171,36 +171,48 @@ final class CrosshairSettings: ObservableObject {
 struct OverlayView: View {
     @ObservedObject var settings: CrosshairSettings
     var body: some View {
-        GeometryReader { proxy in
+        // Read the observable settings while evaluating `body`, then capture
+        // that snapshot in Canvas. Canvas's drawing closure isn't itself a
+        // SwiftUI observation point, so reading the model only inside it can
+        // leave stale drawing state (including an old outline setting).
+        let isVisible = settings.isVisible
+        let style = settings.style
+        let selectedColor = settings.color
+        let size = settings.size
+        let thickness = settings.thickness
+        let gap = settings.gap
+        let opacity = settings.opacity
+        let outline = settings.outline
+
+        return GeometryReader { proxy in
             Canvas { context, _ in
-                guard settings.isVisible else { return }
+                guard isVisible else { return }
                 let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                let color = settings.color.opacity(settings.opacity)
-                let half = settings.size / 2
-                let gap = settings.gap
-                let line = settings.thickness
+                let color = selectedColor.opacity(opacity)
+                let half = size / 2
+                let line = thickness
                 func segment(_ a: CGPoint, _ b: CGPoint) {
                     var p = Path(); p.move(to: a); p.addLine(to: b)
-                    if settings.outline { context.stroke(p, with: .color(.black.opacity(0.75)), style: StrokeStyle(lineWidth: line + 2, lineCap: .round)) }
+                    if outline { context.stroke(p, with: .color(.black.opacity(0.75)), style: StrokeStyle(lineWidth: line + 2, lineCap: .round)) }
                     context.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: line, lineCap: .round))
                 }
                 func circle(_ rect: CGRect, filled: Bool) {
                     let p = Path(ellipseIn: rect)
-                    if settings.outline { context.stroke(p, with: .color(.black.opacity(0.75)), lineWidth: line + 2) }
+                    if outline { context.stroke(p, with: .color(.black.opacity(0.75)), lineWidth: line + 2) }
                     if filled { context.fill(p, with: .color(color)) }
                     else { context.stroke(p, with: .color(color), lineWidth: line) }
                 }
-                switch settings.style {
+                switch style {
                 case .cross, .crossDot:
                     segment(CGPoint(x: center.x - half, y: center.y), CGPoint(x: center.x - gap, y: center.y))
                     segment(CGPoint(x: center.x + gap, y: center.y), CGPoint(x: center.x + half, y: center.y))
                     segment(CGPoint(x: center.x, y: center.y - half), CGPoint(x: center.x, y: center.y - gap))
                     segment(CGPoint(x: center.x, y: center.y + gap), CGPoint(x: center.x, y: center.y + half))
-                    if settings.style == .crossDot { circle(CGRect(x: center.x - line / 2, y: center.y - line / 2, width: line, height: line), filled: true) }
+                    if style == .crossDot { circle(CGRect(x: center.x - line / 2, y: center.y - line / 2, width: line, height: line), filled: true) }
                 case .dot:
                     circle(CGRect(x: center.x - line, y: center.y - line, width: line * 2, height: line * 2), filled: true)
                 case .circle:
-                    circle(CGRect(x: center.x - half, y: center.y - half, width: settings.size, height: settings.size), filled: false)
+                    circle(CGRect(x: center.x - half, y: center.y - half, width: size, height: size), filled: false)
                 case .chevron:
                     segment(CGPoint(x: center.x - half, y: center.y - half / 2), center)
                     segment(center, CGPoint(x: center.x + half, y: center.y - half / 2))
