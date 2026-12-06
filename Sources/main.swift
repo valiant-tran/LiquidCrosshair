@@ -17,6 +17,7 @@ enum LiquidCrosshairApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlayWindow: NSWindow?
     private var settingsWindow: NSWindow?
+    private var spaceChangeObserver: NSObjectProtocol?
     private let settings = CrosshairSettings()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.applicationIconImage = appIcon
         }
         createOverlay()
+        observeSpaceChanges()
         createSettings()
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
@@ -38,10 +40,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.hasShadow = false
         window.ignoresMouseEvents = true
         window.level = .screenSaver
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         window.contentView = NSHostingView(rootView: OverlayView(settings: settings))
         window.orderFrontRegardless()
         overlayWindow = window
+    }
+
+    private func observeSpaceChanges() {
+        spaceChangeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            // Reorder after the Space transition completes. This keeps the
+            // click-through overlay visible when macOS switches desktops.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self?.overlayWindow?.orderFrontRegardless()
+            }
+        }
     }
 
     private func createSettings() {
