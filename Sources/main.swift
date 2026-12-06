@@ -17,7 +17,7 @@ enum LiquidCrosshairApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlayWindows: [NSWindow] = []
     private var settingsWindow: NSWindow?
-    private var spaceChangeObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
     private let settings = CrosshairSettings()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -56,23 +56,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var overlayCollectionBehavior: NSWindow.CollectionBehavior {
-        [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .ignoresCycle]
     }
 
     private func observeSpaceChanges() {
-        spaceChangeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        let notificationCenter = NSWorkspace.shared.notificationCenter
+        workspaceObservers.append(notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            // Reorder after the Space transition completes. This keeps the
-            // click-through overlay visible when macOS switches desktops.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                guard let self else { return }
-                for window in self.overlayWindows {
-                    window.collectionBehavior = self.overlayCollectionBehavior
-                    window.orderFrontRegardless()
-                }
+            self?.reassertOverlayVisibility()
+        })
+        workspaceObservers.append(notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.reassertOverlayVisibility()
+        })
+    }
+
+    private func reassertOverlayVisibility() {
+        // Full-screen apps get their own Space. Reorder the auxiliary overlay
+        // after macOS finishes changing Spaces or activating the full-screen app.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            for window in self.overlayWindows {
+                window.collectionBehavior = self.overlayCollectionBehavior
+                window.level = .screenSaver
+                window.orderFrontRegardless()
             }
         }
     }
