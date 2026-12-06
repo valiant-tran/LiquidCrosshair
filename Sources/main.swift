@@ -15,7 +15,7 @@ enum LiquidCrosshairApp {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var overlayWindow: NSWindow?
+    private var overlayWindows: [NSWindow] = []
     private var settingsWindow: NSWindow?
     private var spaceChangeObserver: NSObjectProtocol?
     private let settings = CrosshairSettings()
@@ -25,25 +25,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let appIcon = loadAppIcon() {
             NSApp.applicationIconImage = appIcon
         }
-        createOverlay()
+        createOverlays()
         observeSpaceChanges()
         createSettings()
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    private func createOverlay() {
-        guard let screen = NSScreen.main else { return }
-        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
-        window.level = .screenSaver
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        window.contentView = NSHostingView(rootView: OverlayView(settings: settings))
-        window.orderFrontRegardless()
-        overlayWindow = window
+    private func createOverlays() {
+        let screens = NSScreen.screens.isEmpty ? [NSScreen.main].compactMap { $0 } : NSScreen.screens
+        overlayWindows = screens.map { screen in
+            let window = NSWindow(
+                contentRect: screen.frame,
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false,
+                screen: screen
+            )
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.ignoresMouseEvents = true
+            window.hidesOnDeactivate = false
+            window.level = .screenSaver
+            window.collectionBehavior = overlayCollectionBehavior
+            window.contentView = NSHostingView(rootView: OverlayView(settings: settings))
+            window.orderFrontRegardless()
+            return window
+        }
+    }
+
+    private var overlayCollectionBehavior: NSWindow.CollectionBehavior {
+        [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
 
     private func observeSpaceChanges() {
@@ -55,7 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Reorder after the Space transition completes. This keeps the
             // click-through overlay visible when macOS switches desktops.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                self?.overlayWindow?.orderFrontRegardless()
+                guard let self else { return }
+                for window in self.overlayWindows {
+                    window.collectionBehavior = self.overlayCollectionBehavior
+                    window.orderFrontRegardless()
+                }
             }
         }
     }
