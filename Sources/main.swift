@@ -182,6 +182,11 @@ final class CrosshairSettings: ObservableObject {
     private static let presetsPreferenceKey = "crosshairPresets"
     private static let preferences = UserDefaults(suiteName: "com.valianttran.LiquidCrosshair") ?? .standard
 
+    // Transient UI state for the preset popover; these values are deliberately
+    // not included in the persisted crosshair configuration.
+    @Published var isShowingPresetWidget = false
+    @Published var presetNameDraft = ""
+
     @Published var isVisible: Bool { didSet { save() } }
     @Published var style: ReticleStyle { didSet { save() } }
     @Published var color: Color { didSet { save() } }
@@ -345,7 +350,6 @@ struct VisualEffectView: NSViewRepresentable {
 
 struct SettingsView: View {
     @ObservedObject var settings: CrosshairSettings
-    @State private var showPresetWidget = false
 
     var body: some View {
         ZStack {
@@ -358,7 +362,7 @@ struct SettingsView: View {
                     }
                     Spacer()
                     Button {
-                        showPresetWidget.toggle()
+                        settings.isShowingPresetWidget.toggle()
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 14, weight: .semibold))
@@ -368,8 +372,8 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     .help("Crosshair presets")
                     .accessibilityLabel("Crosshair presets")
-                    .popover(isPresented: $showPresetWidget, arrowEdge: .top) {
-                        PresetWidget(settings: settings, isPresented: $showPresetWidget)
+                    .popover(isPresented: $settings.isShowingPresetWidget, arrowEdge: .top) {
+                        PresetWidget(settings: settings)
                     }
                     Toggle("", isOn: $settings.isVisible).labelsHidden().toggleStyle(.switch)
                 }
@@ -415,11 +419,9 @@ struct SettingsView: View {
 
 private struct PresetWidget: View {
     @ObservedObject var settings: CrosshairSettings
-    @Binding var isPresented: Bool
-    @State private var presetName = ""
 
     private var trimmedPresetName: String {
-        presetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
@@ -433,7 +435,7 @@ private struct PresetWidget: View {
                     }
                     Spacer()
                     Button {
-                        isPresented = false
+                        settings.isShowingPresetWidget = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
@@ -443,11 +445,11 @@ private struct PresetWidget: View {
                 }
 
                 HStack(spacing: 8) {
-                    TextField("Preset name", text: $presetName)
+                    TextField("Preset name", text: $settings.presetNameDraft)
                         .textFieldStyle(.roundedBorder)
                     Button("Save") {
                         settings.savePreset(named: trimmedPresetName)
-                        presetName = ""
+                        settings.presetNameDraft = ""
                     }
                     .disabled(trimmedPresetName.isEmpty)
                 }
@@ -488,7 +490,7 @@ private struct PresetWidget: View {
         HStack(spacing: 8) {
             Button {
                 settings.applyPreset(preset)
-                isPresented = false
+                settings.isShowingPresetWidget = false
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(preset.name)
