@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
-swift build -c release
+BIN_DIR="$(swift build -c release --build-system swiftbuild -debug-info-format none --disable-sandbox --show-bin-path)"
+swift build -c release --build-system swiftbuild -debug-info-format none --disable-sandbox
 
 EXECUTABLE="$BIN_DIR/LiquidCrosshair"
 if [[ ! -x "$EXECUTABLE" ]]; then
@@ -69,3 +69,4 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 plutil -lint "$CONTENTS/Info.plist"
 echo "Created signed app bundle: $APP"
+open -R "$APP"
