@@ -157,7 +157,7 @@ enum ReticleStyle: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 }
 
-private struct SavedCrosshairSettings: Codable {
+struct SavedCrosshairSettings: Codable {
     var isVisible: Bool
     var style: ReticleStyle
     var red: Double
@@ -171,8 +171,15 @@ private struct SavedCrosshairSettings: Codable {
     var outline: Bool
 }
 
+struct CrosshairPreset: Identifiable, Codable {
+    var id: UUID
+    var name: String
+    var configuration: SavedCrosshairSettings
+}
+
 final class CrosshairSettings: ObservableObject {
     private static let preferenceKey = "crosshairSettings"
+    private static let presetsPreferenceKey = "crosshairPresets"
     private static let preferences = UserDefaults(suiteName: "com.valianttran.LiquidCrosshair") ?? .standard
 
     @Published var isVisible: Bool { didSet { save() } }
@@ -183,6 +190,7 @@ final class CrosshairSettings: ObservableObject {
     @Published var gap: Double { didSet { save() } }
     @Published var opacity: Double { didSet { save() } }
     @Published var outline: Bool { didSet { save() } }
+    @Published private(set) var presets: [CrosshairPreset]
 
     init() {
         let saved = Self.preferences.data(forKey: Self.preferenceKey)
@@ -200,11 +208,18 @@ final class CrosshairSettings: ObservableObject {
         gap = saved?.gap ?? 5
         opacity = saved?.opacity ?? 1
         outline = saved?.outline ?? true
+        presets = Self.preferences.data(forKey: Self.presetsPreferenceKey)
+            .flatMap { try? JSONDecoder().decode([CrosshairPreset].self, from: $0) } ?? []
     }
 
     private func save() {
-        let resolvedColor = (NSColor(color).usingColorSpace(.deviceRGB) ?? .green)
-        let saved = SavedCrosshairSettings(
+        guard let data = try? JSONEncoder().encode(currentConfiguration()) else { return }
+        Self.preferences.set(data, forKey: Self.preferenceKey)
+    }
+
+    private func currentConfiguration() -> SavedCrosshairSettings {
+        let resolvedColor = NSColor(color).usingColorSpace(.deviceRGB) ?? .green
+        return SavedCrosshairSettings(
             isVisible: isVisible,
             style: style,
             red: Double(resolvedColor.redComponent),
@@ -217,8 +232,43 @@ final class CrosshairSettings: ObservableObject {
             opacity: opacity,
             outline: outline
         )
-        guard let data = try? JSONEncoder().encode(saved) else { return }
-        Self.preferences.set(data, forKey: Self.preferenceKey)
+    }
+
+    func savePreset(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+
+        var updatedPresets = presets
+        if let index = updatedPresets.firstIndex(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+            updatedPresets[index].name = name
+            updatedPresets[index].configuration = currentConfiguration()
+        } else {
+            updatedPresets.append(CrosshairPreset(id: UUID(), name: name, configuration: currentConfiguration()))
+        }
+        presets = updatedPresets
+        savePresets()
+    }
+
+    func applyPreset(_ preset: CrosshairPreset) {
+        let config = preset.configuration
+        isVisible = config.isVisible
+        style = config.style
+        color = Color(.sRGB, red: config.red, green: config.green, blue: config.blue, opacity: config.alpha)
+        size = config.size
+        thickness = config.thickness
+        gap = config.gap
+        opacity = config.opacity
+        outline = config.outline
+    }
+
+    func deletePreset(_ preset: CrosshairPreset) {
+        presets.removeAll { $0.id == preset.id }
+        savePresets()
+    }
+
+    private func savePresets() {
+        guard let data = try? JSONEncoder().encode(presets) else { return }
+        Self.preferences.set(data, forKey: Self.presetsPreferenceKey)
     }
 }
 
@@ -295,6 +345,8 @@ struct VisualEffectView: NSViewRepresentable {
 
 struct SettingsView: View {
     @ObservedObject var settings: CrosshairSettings
+    @State private var showPresetWidget = false
+
     var body: some View {
         ZStack {
             VisualEffectView()
@@ -305,6 +357,20 @@ struct SettingsView: View {
                         Text("On-screen reticle controls").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button {
+                        showPresetWidget.toggle()
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                            .background(.white.opacity(0.10), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Crosshair presets")
+                    .accessibilityLabel("Crosshair presets")
+                    .popover(isPresented: $showPresetWidget, arrowEdge: .top) {
+                        PresetWidget(settings: settings, isPresented: $showPresetWidget)
+                    }
                     Toggle("", isOn: $settings.isVisible).labelsHidden().toggleStyle(.switch)
                 }
                 Divider()
@@ -344,5 +410,114 @@ struct SettingsView: View {
             }
             Slider(value: value, in: range)
         }
+    }
+}
+
+private struct PresetWidget: View {
+    @ObservedObject var settings: CrosshairSettings
+    @Binding var isPresented: Bool
+    @State private var presetName = ""
+
+    private var trimmedPresetName: String {
+        presetName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        ZStack {
+            VisualEffectView()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Crosshair presets").font(.headline)
+                        Text("Save and switch configurations").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Close presets")
+                }
+
+                HStack(spacing: 8) {
+                    TextField("Preset name", text: $presetName)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save") {
+                        settings.savePreset(named: trimmedPresetName)
+                        presetName = ""
+                    }
+                    .disabled(trimmedPresetName.isEmpty)
+                }
+
+                Divider()
+
+                if settings.presets.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        Text("No presets yet")
+                            .font(.subheadline.weight(.medium))
+                        Text("Name the current crosshair above and save it here.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 7) {
+                            ForEach(settings.presets) { preset in
+                                presetRow(preset)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .frame(width: 310, height: 360)
+        .background(.clear)
+    }
+
+    @ViewBuilder
+    private func presetRow(_ preset: CrosshairPreset) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                settings.applyPreset(preset)
+                isPresented = false
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(preset.name)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    Text("\(preset.configuration.style.rawValue) · \(Int(preset.configuration.size)) pt")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Apply \(preset.name)")
+
+            Button {
+                settings.deletePreset(preset)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .help("Delete \(preset.name)")
+            .accessibilityLabel("Delete \(preset.name)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
     }
 }
